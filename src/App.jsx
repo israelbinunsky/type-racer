@@ -1,50 +1,82 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useReducer } from "react";
 import "./styles.css";
-const texts = [
-      "The quick brown fox jumps over the lazy dog.",
-      "A journey of a thousand miles begins with a single step.",]
+import axios from "axios";
+
 export default function App() {
+
     const [players, setPlayers] = useState([]);
-    const [textIndex, setTextIndex] = useState(0);
+
+    const [users, dispatch] = useReducer(usersReducer, []);
+
+    const [text, setText] = useState([]);
     const [wordIndex, setWordIndex] = useState(0);
     const [currentWord, setCurrentWord] = useState("");
+
     const [counter, setCounter] = useState(0);
     const [seconds, setSeconds] = useState(0);
     const [isCounting, setIsCounting] = useState(false);
     const [isCompleted, setIsCompleted] = useState(false);
 
 
+    useEffect(() => {
+      if (!isCounting) return;
+
+      const timer = setInterval(() => {
+        setSeconds(prev => {
+          if (prev < 59) return prev + 1;
+          setIsCompleted(true);
+          setIsCounting(false);
+          return 0;
+        });
+      }, 1000);
+
+      return () => clearInterval(timer);
+    }, [isCounting]);
+
+
+    function getRandomNumber() {
+      return Math.floor(Math.random() * 100) + 1;
+    }
+
+
+
   useEffect(() => {
-  if (!isCounting) return;
-
-  const timer = setInterval(() => {
-    setSeconds(prev => {
-      if (prev < 59) return prev + 1;
-      setIsCompleted(true);
-      setIsCounting(false);
-      return 0;
-    });
-  }, 1000);
-
-  return () => clearInterval(timer);
-}, [isCounting]);
+    if (text.length === 0) {
+      setCurrentWord("non");
+      loadText();
+    }
+    else {
+    setCurrentWord(text[wordIndex].toLowerCase());
+  }
+  }, [wordIndex, text]);
 
 
+const loadText = async () => {
 
-  useEffect(() => {
-    const words = texts[textIndex].split(" ");
-    setCurrentWord(words[wordIndex].toLowerCase());
+  try {
+    const num = Math.floor(Math.random() * 100) + 1;
+    const response = await axios.get(`https://jsonplaceholder.typicode.com/posts/${num}`);
+    if (response.data && response.data.title) {
+      setText(response.data.title.split(" "));
+    } else {
+      setText(["Error", "loading", "text"]);
+    }
+  } catch (error) {
+    console.error("Error loading text:", error);
+  }
+};
 
-  }, [textIndex, wordIndex]);
+
 
 
    useEffect(() =>  {
     if (seconds >= 59) {
       completed();
     }
-    }, []);
+    }, [seconds]);
 
     const completed = () => {
+      if (players.length === 0) return;
       const name = Object.keys(players[players.length - 1]);
       const average = Object.values(players[players.length - 1]);
       if (average === 0) {setPlayers([...players, { [name]: counter}]);}
@@ -67,13 +99,14 @@ export default function App() {
     const typeEnter = (e) => {
       if (isCounting) {
       if (e.key === "Enter") {
-        const words = texts[textIndex].split(" ");
+
+        // const words = texts[textIndex].split(" ");
         const typedWord = e.target.value;
         if (typedWord === currentWord) {
-          setCounter(counter + 1);
-          if (wordIndex === words.length - 1) {
+          setCounter(prev => prev + 1);
+          if (wordIndex === text.length - 1) {
+            loadText();
             setWordIndex(0);
-            setTextIndex((textIndex + 1) % texts.length);
           }
           else {
             setWordIndex(wordIndex + 1);
