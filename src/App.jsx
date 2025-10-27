@@ -1,12 +1,15 @@
-import React, { useState, useEffect, useReducer } from "react";
+import React, { useState, useEffect, useReducer, useRef } from "react";
 import "./styles.css";
 import axios from "axios";
+import usersReducer from "./usersReducer.jsx";
+import MainComponent from "./mainComponent.jsx";
 
 export default function App() {
 
-    const [players, setPlayers] = useState([]);
 
     const [users, dispatch] = useReducer(usersReducer, []);
+    const [userIndex, setUserIndex] = useState(-1);
+
 
     const [text, setText] = useState([]);
     const [wordIndex, setWordIndex] = useState(0);
@@ -15,29 +18,27 @@ export default function App() {
     const [counter, setCounter] = useState(0);
     const [seconds, setSeconds] = useState(0);
     const [isCounting, setIsCounting] = useState(false);
-    const [isCompleted, setIsCompleted] = useState(false);
+    const [isStoped, setIsStoped] = useState(false);
 
 
-    useEffect(() => {
-      if (!isCounting) return;
+const timerRef = useRef(null);
 
-      const timer = setInterval(() => {
-        setSeconds(prev => {
-          if (prev < 59) return prev + 1;
-          setIsCompleted(true);
-          setIsCounting(false);
-          return 0;
-        });
-      }, 1000);
+useEffect(() => {
+  if (isCounting) {
+    timerRef.current = setInterval(() => {
+      setSeconds(prev => {
+        if (prev < 59) return prev + 1;
+        setIsCounting(false);
+        return 0;
+      });
+    }, 1000);
+  } else {
+    clearInterval(timerRef.current)
+    setIsCounting(false);
+  }
 
-      return () => clearInterval(timer);
-    }, [isCounting]);
-
-
-    function getRandomNumber() {
-      return Math.floor(Math.random() * 100) + 1;
-    }
-
+  return () => clearInterval(timerRef.current);
+}, [isCounting]);
 
 
   useEffect(() => {
@@ -50,13 +51,22 @@ export default function App() {
   }
   }, [wordIndex, text]);
 
+useEffect(() => {
+  if (seconds >= 59) {
+    completed();
+    setIsCounting(false);
+    setIsStoped(true);
+  }
+}, [seconds]);
+
+useEffect(() => {isStoped && completed();}, [isStoped]);
+
 
 const loadText = async () => {
-
   try {
     const num = Math.floor(Math.random() * 100) + 1;
     const response = await axios.get(`https://jsonplaceholder.typicode.com/posts/${num}`);
-    if (response.data && response.data.title) {
+    if (response.data && response.data.body) {
       setText(response.data.title.split(" "));
     } else {
       setText(["Error", "loading", "text"]);
@@ -66,41 +76,28 @@ const loadText = async () => {
   }
 };
 
+const completed = () => {
+  if (users.length === 0 || userIndex < 0) return;
+  const name = users[userIndex].name;
+  dispatch({ type: "UPDATE_SCORE", name, score: counter });
+};
 
 
 
-   useEffect(() =>  {
-    if (seconds >= 59) {
-      completed();
-    }
-    }, [seconds]);
-
-    const completed = () => {
-      if (players.length === 0) return;
-      const name = Object.keys(players[players.length - 1]);
-      const average = Object.values(players[players.length - 1]);
-      if (average === 0) {setPlayers([...players, { [name]: counter}]);}
-      else {
-        setPlayers([...players, { [name]: (average + counter) / 2 }]);
+    const addUser = (name) => {
+      if (name.trim() === "") return;
+      const index = users.findIndex(user => user.name === name);
+      if (index !== -1) {
+        setUserIndex(index);
+        return;
       }
+      dispatch({ type: "ADD_USER", name });
     }
-
-
-    const AddPlayer = (e) => {
-      if (e.key === "Enter") {
-        const newName = e.target.value.trim();
-        if (newName === "") return;
-          if ( !players.some(p => newName in p)) {
-            setPlayers([...players, { [newName]: 0 }]);
-          }
-        e.target.value = "";
-      }}
 
     const typeEnter = (e) => {
       if (isCounting) {
       if (e.key === "Enter") {
 
-        // const words = texts[textIndex].split(" ");
         const typedWord = e.target.value;
         if (typedWord === currentWord) {
           setCounter(prev => prev + 1);
@@ -115,41 +112,24 @@ const loadText = async () => {
       }}}}
 
 
+
+
   return (
-    
-    <div className="div1">
-
-      <h1>Type Racer</h1>
-
-      <input
-          type="text"
-          onKeyDown={AddPlayer}
-          placeholder="enter name"
-        />
-
-      <p>Welcome {players.length > 0 ? Object.keys(players[players.length - 1])[0] : ""}</p>
-
-      <button onClick={() => {setSeconds(0); setIsCounting(true)}}>start</button>
-
-      <p className="word">{currentWord}</p>
-
-       <input
-          className="typing"
-          type="text"
-          onKeyDown={typeEnter}
-        />
-
-        <h2>counter: {counter}</h2>
-
-        <p className="time">Time: {seconds}</p>
-
-
-        <button onClick={() => {setIsCounting(false); completed()}}>stop</button>
-
-
-
-
-    </div>
+    <MainComponent
+    setUserIndex={setUserIndex}
+    users={users}
+    userIndex={userIndex}
+    currentWord={currentWord}
+    typeEnter={typeEnter}
+    counter={counter}
+    seconds={seconds}
+    setIsCounting={setIsCounting}
+    setIsStoped={setIsStoped}
+    addUser={addUser}
+    setSeconds={setSeconds}
+    isCounting={isCounting}
+    isStoped={isStoped}
+     /> 
   );
 }
 
